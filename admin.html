@@ -33,8 +33,6 @@
   form { background: #fff; border: 1px solid var(--line); border-radius: 16px; }
   .product, section, .actions { padding: 20px clamp(12px, 4vw, 28px); }
   .product { justify-content: space-between; background: #fafbfe; border-radius: 16px 16px 0 0; }
-  .product-name { font-weight: 700; margin-bottom: 4px; }
-  .product-id { color: var(--muted); font-size: 13px; }
   .status { border-radius: 999px; padding: 6px 11px; font-size: 13px; font-weight: 700; color: #435166; background: #edf1f6; }
   .status[data-status="검수 대기"] { color: #795000; background: #fff2ce; }
   .status[data-status="검수 완료"] { color: #14623c; background: #dff4e8; }
@@ -53,6 +51,11 @@
   td input::-webkit-inner-spin-button { appearance: none; }
   input:read-only, select:disabled { background: #f4f6fa; color: var(--ink); opacity: 1; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .product-picker { display: grid; gap: 6px; flex: 1 1 210px; max-width: 360px; font-weight: 700; }
+  .product-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 12px; margin-top: 12px; }
+  .table-scroll { overflow-x: auto; }
+  #measurement-table { min-width: 282px; }
+  #measurement-table.has-extra-size { min-width: 365px; }
   .model-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; max-width: 440px; }
   .model-field { display: grid; gap: 6px; font-size: 14px; }
   .actions { justify-content: space-between; }
@@ -88,34 +91,47 @@
   </div>
   <form id="measurements">
     <div class="product">
-      <div>
-        <p class="product-name">와이드 데님 팬츠</p>
-        <p class="product-id">상품 번호 <output>1001</output></p>
-      </div>
+      <label class="product-picker" for="product">상품 목록
+        <select id="product"></select>
+      </label>
       <p class="status" id="status" role="status">정보 미등록</p>
     </div>
+    <section aria-labelledby="product-title">
+      <h2 id="product-title">상품 정보</h2>
+      <div class="product-fields">
+        <label class="model-field">상품 번호 (item id)<input name="item-id" required></label>
+        <label class="model-field">상품명<input name="name" required></label>
+        <label class="model-field">카테고리
+          <select name="category" required>
+            <option>상의</option><option>하의</option><option>아우터</option><option>가방</option>
+          </select>
+        </label>
+      </div>
+    </section>
     <section aria-labelledby="measurements-title">
       <div class="table-heading">
         <h2 id="measurements-title">사이즈별 실측</h2>
         <span class="unit">단위 cm</span>
       </div>
-      <table aria-labelledby="measurements-title">
-        <thead><tr><th class="measurement-label" scope="col">실측 항목</th><th scope="col">S</th><th scope="col">M</th><th scope="col">L</th></tr></thead>
-        <tbody id="measurement-rows"></tbody>
-      </table>
+      <div class="table-scroll">
+        <table aria-labelledby="measurements-title" id="measurement-table"></table>
+      </div>
     </section>
     <section aria-labelledby="model-title">
       <h2 id="model-title">모델 정보</h2>
       <div class="model-fields">
         <div class="model-field">
           <label for="model-height">모델 키 (cm)</label>
-          <input id="model-height" name="model-height" type="number" step="any" inputmode="decimal" required>
+          <input id="model-height" name="model-height" type="number" min="0.01" step="any" inputmode="decimal" required>
+        </div>
+        <div class="model-field">
+          <label for="model-weight">모델 몸무게 (kg)</label>
+          <input id="model-weight" name="model-weight" type="number" min="0.01" step="any" inputmode="decimal" required>
         </div>
         <div class="model-field">
           <label for="model-size">모델 착용 사이즈</label>
           <select id="model-size" name="model-size" required>
             <option value="">선택</option>
-            <option>S</option><option>M</option><option>L</option>
           </select>
         </div>
       </div>
@@ -133,19 +149,44 @@
 </main>
 
 <script>
-const STORAGE_KEY = "dailyfit:size-review:1001";
+const STORAGE_PREFIX = "dailyfit:size-review:";
 const STATUS = { empty: "정보 미등록", pending: "검수 대기", approved: "검수 완료", rejected: "반려" };
 const SIZES = ["S", "M", "L"];
 const MEASUREMENTS = ["허리둘레", "엉덩이둘레", "허벅지 단면", "밑위", "밑단", "총장"];
 
-const form = document.querySelector("#measurements");
-document.querySelector("#measurement-rows").innerHTML = MEASUREMENTS.map((label, index) => `
-  <tr><th class="measurement-label" scope="row">${label}</th>
-    ${SIZES.map((size) => `<td><input name="${size}-${index}" aria-label="${size} ${label} (cm)"
-      type="number" step="any" inputmode="decimal" required></td>`).join("")}
-  </tr>`).join("");
+// 상품 번호를 수정해도 a.html과 공유하는 저장 키는 유지된다.
+const PRODUCTS = [
+  {
+    id: "denim", itemId: "1001", name: "와이드 데님 팬츠", category: "하의", sizes: ["S", "M", "L"],
+    rows: { S: [72, null, 31, 28, null, 100], M: [76, null, 32.5, 29, null, 101], L: [80, null, 34, 30, null, 102] },
+    model: { height: 168, weight: 54, size: "M" },
+  },
+  {
+    id: "tee", itemId: "1002", name: "베이직 반팔 티셔츠", category: "상의", sizes: ["S", "M", "L"],
+    extra: ["어깨", "가슴"],
+    rows: { S: [null, null, null, null, null, 66, 44, 50], M: [null, null, null, null, null, 68, 46, 53], L: [null, null, null, null, null, 70, 48, 56] },
+  },
+  {
+    id: "shirt", itemId: "1003", name: "오버핏 린넨 셔츠", category: "상의", sizes: ["M", "L"],
+    model: { height: 172, weight: 56, size: "M" },
+  },
+  {
+    id: "cardigan", itemId: "1004", name: "울 블렌드 니트 가디건", category: "아우터", sizes: ["FREE"],
+    extra: ["어깨", "가슴"],
+    rows: { FREE: [null, null, null, null, null, 64, 50, 58] },
+    model: { height: 166, weight: 50, size: "FREE" },
+  },
+  {
+    id: "skirt", itemId: "1005", name: "코튼 롱 스커트", category: "하의", sizes: ["S", "M"],
+  },
+  {
+    id: "bag", itemId: "1006", name: "캔버스 숄더백", category: "가방", sizes: ["ONE SIZE"],
+  }
+];
 
-const fields = [...form.querySelectorAll("input, select")];
+const form = document.querySelector("#measurements");
+const picker = document.querySelector("#product");
+const table = document.querySelector("#measurement-table");
 const author = document.querySelector("#author");
 const reviewer = document.querySelector("#reviewer");
 const status = document.querySelector("#status");
@@ -154,14 +195,26 @@ const request = document.querySelector("#request");
 const approve = document.querySelector("#approve");
 const reject = document.querySelector("#reject");
 const message = document.querySelector("#storage-message");
+const field = (name) => form.elements.namedItem(name);
 
 let role = "author";
+let product = PRODUCTS[0];
 let record = {};
 let savedValue = null;
+let columns;
+let sizes;
+
+function storageKey(item) {
+  return STORAGE_PREFIX + item.itemId;
+}
+
+for (const item of PRODUCTS) {
+  picker.add(new Option(item.itemId + " · " + item.name, item.id));
+}
 
 function loadRecord() {
   try {
-    savedValue = localStorage.getItem(STORAGE_KEY);
+    savedValue = localStorage.getItem(storageKey(product));
     record = JSON.parse(savedValue) || {};
     message.textContent = "";
   } catch {
@@ -172,13 +225,13 @@ function loadRecord() {
 
 function saveRecord(nextRecord) {
   try {
-    if (localStorage.getItem(STORAGE_KEY) !== savedValue) {
+    if (localStorage.getItem(storageKey(product)) !== savedValue) {
       syncRecord();
       message.textContent = "다른 탭에서 변경된 정보를 불러왔습니다.";
       return false;
     }
     const value = JSON.stringify(nextRecord);
-    localStorage.setItem(STORAGE_KEY, value);
+    localStorage.setItem(storageKey(product), value);
     savedValue = value;
     record = nextRecord;
     message.textContent = "";
@@ -189,36 +242,69 @@ function saveRecord(nextRecord) {
   }
 }
 
+function setupProductFields() {
+  columns = [...MEASUREMENTS, ...(product.extra ?? [])];
+  sizes = [...new Set([...SIZES, ...product.sizes])];
+  table.classList.toggle("has-extra-size", sizes.length > SIZES.length);
+  table.innerHTML = `
+    <thead><tr><th class="measurement-label" scope="col">실측 항목</th>
+      ${sizes.map((size) => `<th scope="col">${size}</th>`).join("")}
+    </tr></thead>
+    <tbody>${columns.map((label, index) => `
+      <tr><th class="measurement-label" scope="row">${label}</th>
+        ${sizes.map((size) => `<td><input name="${size}-${index}" aria-label="${size} ${label} (cm)"
+          type="number" min="0.01" step="any" inputmode="decimal"
+          ${index < MEASUREMENTS.length && SIZES.includes(size) ? "required" : ""}></td>`).join("")}
+      </tr>`).join("")}</tbody>`;
+  const modelSize = field("model-size");
+  modelSize.replaceChildren(new Option("선택", ""), ...product.sizes.map((size) => new Option(size, size)));
+}
+
 function numericValue(name) {
-  const value = form.elements.namedItem(name).valueAsNumber;
+  const value = field(name).valueAsNumber;
   return Number.isFinite(value) ? value : null;
 }
 
 function readFields() {
   return {
-    rows: Object.fromEntries(SIZES.map((size) => [
-      size, MEASUREMENTS.map((_, index) => numericValue(`${size}-${index}`))
+    itemId: field("item-id").value.trim(),
+    name: field("name").value.trim(),
+    category: field("category").value,
+    rows: Object.fromEntries(sizes.map((size) => [
+      size, columns.map((_, index) => numericValue(`${size}-${index}`))
     ])),
-    model: { height: numericValue("model-height"), size: form.elements.namedItem("model-size").value }
+    model: {
+      height: numericValue("model-height"),
+      weight: numericValue("model-weight"),
+      size: field("model-size").value
+    }
   };
 }
 
 function showFields(data) {
-  for (const size of SIZES) {
-    MEASUREMENTS.forEach((_, index) => {
-      form.elements.namedItem(`${size}-${index}`).value = data?.rows?.[size]?.[index] ?? "";
+  field("item-id").value = data.itemId ?? product.itemId;
+  field("name").value = data.name ?? product.name;
+  field("category").value = data.category ?? product.category;
+  for (const size of sizes) {
+    columns.forEach((_, index) => {
+      field(`${size}-${index}`).value = data.rows?.[size]?.[index] ?? "";
     });
   }
-  form.elements.namedItem("model-height").value = data?.model?.height ?? "";
-  form.elements.namedItem("model-size").value = data?.model?.size ?? "";
+  field("model-height").value = data.model?.height ?? "";
+  field("model-weight").value = data.model?.weight ?? "";
+  field("model-size").value = data.model?.size ?? "";
 }
 
 function canEdit() {
   return role === "author" && record.review?.status !== STATUS.pending;
 }
 
+function validFields() {
+  return form.checkValidity() && !!field("item-id").value.trim() && !!field("name").value.trim();
+}
+
 function updateRequest() {
-  request.disabled = !canEdit() || !form.checkValidity();
+  request.disabled = !canEdit() || !validFields();
 }
 
 function render() {
@@ -232,18 +318,16 @@ function render() {
   status.dataset.status = currentStatus;
   status.textContent = currentStatus;
 
-  showFields(isAuthor ? record.draft : record.review?.data);
-  fields.forEach((field) => {
-    if (field instanceof HTMLInputElement) field.readOnly = !editable;
-    else field.disabled = !editable;
-  });
+  const data = isAuthor ? record.draft : record.review?.data;
+  showFields(data ?? product);
+  for (const input of form.querySelectorAll("input")) input.readOnly = !editable;
+  for (const select of form.querySelectorAll("section select")) select.disabled = !editable;
 
   request.hidden = !isAuthor;
   approve.hidden = reject.hidden = isAuthor;
   approve.disabled = reject.disabled = !pending || isAuthor;
   updateRequest();
-
-  hint.textContent = editable ? "실측과 모델 정보를 모두 입력하면 검수 요청할 수 있습니다." : "";
+  hint.textContent = editable ? "필수 상품 정보, 실측과 모델 정보를 입력하면 검수 요청할 수 있습니다." : "";
 }
 
 function syncRecord() {
@@ -251,21 +335,26 @@ function syncRecord() {
   render();
 }
 
-function review(status) {
+function review(nextStatus) {
   if (role !== "reviewer" || record.review?.status !== STATUS.pending) return;
-  if (saveRecord({ ...record, review: { ...record.review, status } })) render();
+  if (saveRecord({ ...record, review: { ...record.review, status: nextStatus } })) render();
 }
 
+picker.addEventListener("change", () => {
+  product = PRODUCTS.find((item) => item.id === picker.value);
+  setupProductFields();
+  syncRecord();
+});
 author.addEventListener("click", () => { role = "author"; render(); });
 reviewer.addEventListener("click", () => { role = "reviewer"; render(); });
-form.addEventListener("input", () => {
-  if (!canEdit()) return;
+form.addEventListener("input", (event) => {
+  if (event.target === picker || !canEdit()) return;
   saveRecord({ ...record, draft: readFields() });
   updateRequest();
 });
 form.addEventListener("submit", (event) => {
   event.preventDefault();
-  if (!canEdit() || !form.checkValidity()) return;
+  if (!canEdit() || !validFields()) return;
   const draft = readFields();
   if (saveRecord({ draft, review: { status: STATUS.pending, data: draft } })) render();
 });
@@ -273,7 +362,7 @@ approve.addEventListener("click", () => review(STATUS.approved));
 reject.addEventListener("click", () => review(STATUS.rejected));
 document.querySelector("#reset").addEventListener("click", () => {
   try {
-    localStorage.removeItem(STORAGE_KEY);
+    for (const item of PRODUCTS) localStorage.removeItem(storageKey(item));
     role = "author";
     syncRecord();
   } catch {
@@ -281,12 +370,13 @@ document.querySelector("#reset").addEventListener("click", () => {
   }
 });
 window.addEventListener("storage", (event) => {
-  if (event.storageArea === localStorage && (event.key === STORAGE_KEY || event.key === null)) syncRecord();
+  if (event.storageArea === localStorage && (event.key === storageKey(product) || event.key === null)) syncRecord();
 });
 window.addEventListener("pageshow", (event) => {
   if (event.persisted) syncRecord();
 });
 
+setupProductFields();
 syncRecord();
 </script>
 </body>
