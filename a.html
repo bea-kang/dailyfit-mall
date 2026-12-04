@@ -72,6 +72,10 @@
   .sheet-size-table { margin-bottom: 12px; }
   .sheet-size-table caption { text-align: left; font-weight: 700; padding-bottom: 8px; }
   .sheet-size-table .selected > * { background: #EAF0F8; font-weight: 700; }
+  .approved-size-scroll { overflow-x: auto; }
+  .approved-size-scroll table { min-width: 288px; }
+  .approved-size-scroll .wide-size-table { min-width: 412px; }
+  .approved-item-meta { color: #666; font-size: 13px; }
   #approved-detail-size th, .sheet-size-table th { padding-inline: 2px; }
   #approved-detail-size th:nth-child(1), #approved-detail-size th:nth-last-child(-n+3),
   .sheet-size-table thead th:nth-child(1), .sheet-size-table thead th:nth-last-child(-n+3) { white-space: nowrap; }
@@ -114,13 +118,11 @@
 <script>
 // ===================================================
 // 1. 상품 데이터 (실습용 가상 데이터)
-//    measure: 실측 사이즈(cm) / model: 모델 착용 정보
 //    sizeReview: 사이즈 후기 요약 / exchangeFree: 사이즈 교환 무료 여부
 // ===================================================
 const PRODUCTS = [
   {
-    id: "denim", category: "하의", brand: "데일리핏 스탠다드", name: "와이드 데님 팬츠",
-    itemId: 1001,
+    id: "denim", itemId: 1001, category: "하의", brand: "데일리핏 스탠다드", name: "와이드 데님 팬츠",
     price: 49900, discount: 20, rating: 4.6, reviews: 128, shape: "pants", color: "#4A6A9A",
     sizes: [{ size: "S", stock: "있음" }, { size: "M", stock: "있음" }, { size: "L", stock: "품절 임박" }],
     sizeReview: { count: 128, small: 62, fit: 31, large: 7,
@@ -132,43 +134,39 @@ const PRODUCTS = [
     exchangeFree: true
   },
   {
-    id: "tee", category: "상의", brand: "데일리핏 스탠다드", name: "베이직 반팔 티셔츠",
+    id: "tee", itemId: 1002, category: "상의", brand: "데일리핏 스탠다드", name: "베이직 반팔 티셔츠",
     price: 19900, discount: 10, rating: 4.7, reviews: 312, shape: "tee", color: "#F4F1EA",
     sizes: [{ size: "S", stock: "있음" }, { size: "M", stock: "있음" }, { size: "L", stock: "있음" }],
-    measure: { cols: ["어깨", "가슴", "총장"], rows: { S: [44, 50, 66], M: [46, 53, 68], L: [48, 56, 70] } },
-    model: null,
+
     sizeReview: { count: 96, small: 12, fit: 80, large: 8, similar: [] },
     exchangeFree: true
   },
   {
-    id: "shirt", category: "상의", brand: "데일리핏", name: "오버핏 린넨 셔츠",
+    id: "shirt", itemId: 1003, category: "상의", brand: "데일리핏", name: "오버핏 린넨 셔츠",
     price: 39900, discount: 15, rating: 4.5, reviews: 64, shape: "shirt", color: "#D9E2EC",
     sizes: [{ size: "M", stock: "있음" }, { size: "L", stock: "있음" }],
-    measure: null, model: { height: 172, weight: 56, size: "M" },
     sizeReview: { count: 14, small: 20, fit: 70, large: 10, similar: [] },
     exchangeFree: true
   },
   {
-    id: "cardigan", category: "아우터", brand: "데일리핏", name: "울 블렌드 니트 가디건",
+    id: "cardigan", itemId: 1004, category: "아우터", brand: "데일리핏", name: "울 블렌드 니트 가디건",
     price: 59900, discount: 25, rating: 4.8, reviews: 87, shape: "cardigan", color: "#B9A48A",
     sizes: [{ size: "FREE", stock: "있음" }],
-    measure: { cols: ["어깨", "가슴", "총장"], rows: { FREE: [50, 58, 64] } }, model: { height: 166, weight: 50, size: "FREE" },
     sizeReview: { count: 87, small: 5, fit: 85, large: 10, similar: [] },
     exchangeFree: false
   },
   {
-    id: "skirt", category: "하의", brand: "데일리핏", name: "코튼 롱 스커트",
+    id: "skirt", itemId: 1005, category: "하의", brand: "데일리핏", name: "코튼 롱 스커트",
     price: 34900, discount: 0, rating: 4.4, reviews: 41, shape: "skirt", color: "#2F3A2F",
     sizes: [{ size: "S", stock: "있음" }, { size: "M", stock: "품절" }],
-    measure: null, model: null,
     sizeReview: { count: 41, small: 30, fit: 60, large: 10, similar: [] },
     exchangeFree: true
   },
   {
-    id: "bag", category: "가방", brand: "데일리핏 데일리", name: "캔버스 숄더백",
+    id: "bag", itemId: 1006, category: "가방", brand: "데일리핏 데일리", name: "캔버스 숄더백",
     price: 29900, discount: 30, rating: 4.6, reviews: 205, shape: "bag", color: "#E3D7C1",
     sizes: [{ size: "ONE SIZE", stock: "있음" }],
-    measure: null, model: null, sizeReview: null,
+    sizeReview: null,
     exchangeFree: false
   }
 ];
@@ -192,29 +190,63 @@ const state = {
 // ===================================================
 const won = (n) => n.toLocaleString("ko-KR") + "원";
 const salePrice = (p) => Math.round(p.price * (100 - p.discount) / 100 / 100) * 100;
-const findProduct = (id) => PRODUCTS.find((p) => p.id === id);
+const findProduct = (id) => customerProduct(PRODUCTS.find((p) => p.id === id));
 const cartCount = () => state.cart.reduce((s, i) => s + i.qty, 0);
 
-const REVIEW_ITEM_ID = 1001;
-const REVIEW_STORAGE_KEY = `dailyfit:size-review:${REVIEW_ITEM_ID}`;
+const REVIEW_STORAGE_PREFIX = "dailyfit:size-review:";
 const REVIEW_COLUMNS = ["허리둘레", "엉덩이둘레", "허벅지 단면", "밑위", "밑단", "총장"];
+const REVIEW_SIZES = ["S", "M", "L"];
+const EXTRA_COLUMNS = { tee: ["어깨", "가슴"], cardigan: ["어깨", "가슴"] };
+const CATEGORIES = ["상의", "하의", "아우터", "가방"];
 
-function approvedSizeInfo(p) {
+const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (char) => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+})[char]);
+
+function approvedData(value) {
   try {
-    const review = JSON.parse(localStorage.getItem(REVIEW_STORAGE_KEY))?.review;
-    if (review?.status !== "검수 완료") return null;
-
-    const { rows, model } = review.data;
-    for (const { size } of p.sizes) {
-      const values = rows?.[size];
-      if (!Array.isArray(values) || !REVIEW_COLUMNS.every((_, index) => Number.isFinite(values[index]))) return null;
-    }
-    if (!Number.isFinite(model?.height) || !p.sizes.some(({ size }) => size === model.size)) return null;
-    const sizeRows = Object.fromEntries(p.sizes.map(({ size }) => [size, rows[size]]));
-    return { measure: { cols: REVIEW_COLUMNS, rows: sizeRows }, model };
+    const review = JSON.parse(value)?.review;
+    return review?.status === "검수 완료" ? review.data : null;
   } catch {
     return null;
   }
+}
+
+function approvedSizeInfo(p) {
+  let data;
+  try {
+    data = approvedData(localStorage.getItem(REVIEW_STORAGE_PREFIX + p.itemId));
+  } catch {
+    return null;
+  }
+  if (!data) return null;
+
+  const { rows, model } = data;
+  if (!REVIEW_SIZES.every((size) => REVIEW_COLUMNS.every((_, index) => Number.isFinite(rows?.[size]?.[index])))) return null;
+  if (!Number.isFinite(model?.height) || !p.sizes.some(({ size }) => size === model.size)) return null;
+  // 기존 상품 1001 승인본에는 모델 몸무게가 저장되지 않았다.
+  if (data.itemId !== undefined && !Number.isFinite(model.weight)) return null;
+
+  const sizes = [...new Set([...REVIEW_SIZES, ...p.sizes.map(({ size }) => size)])]
+    .filter((size) => Array.isArray(rows[size]) && rows[size].some(Number.isFinite));
+  const columns = [...REVIEW_COLUMNS, ...(EXTRA_COLUMNS[p.id] ?? [])]
+    .map((label, index) => ({ label, index }))
+    .filter(({ index }) => sizes.some((size) => Number.isFinite(rows[size][index])));
+  const sizeRows = Object.fromEntries(sizes.map((size) => [
+    size, columns.map(({ index }) => Number.isFinite(rows[size][index]) ? rows[size][index] : "–")
+  ]));
+
+  return { ...data, measure: { cols: columns.map(({ label }) => label), rows: sizeRows } };
+}
+
+function customerProduct(p) {
+  const approved = approvedSizeInfo(p);
+  return {
+    ...p,
+    approved,
+    name: typeof approved?.name === "string" && approved.name ? approved.name : p.name,
+    category: CATEGORIES.includes(approved?.category) ? approved.category : p.category
+  };
 }
 
 function go(page, productId) {
@@ -241,7 +273,7 @@ function productImage(p, w) {
     skirt: '<path d="M48 18 H102 L138 205 H12 Z"/>',
     bag: '<path d="M25 80 H125 L132 200 H18 Z"/><path d="M50 80 C50 30 100 30 100 80" stroke="#8A7A60" stroke-width="7" fill="none"/>'
   };
-  return `<svg width="${w}" height="${Math.round(w * 220 / 150)}" viewBox="0 0 150 220" fill="${p.color}" stroke="rgba(0,0,0,0.12)" aria-label="${p.name} 이미지">${paths[p.shape]}</svg>`;
+  return `<svg width="${w}" height="${Math.round(w * 220 / 150)}" viewBox="0 0 150 220" fill="${p.color}" stroke="rgba(0,0,0,0.12)" aria-label="${escapeHtml(p.name)} 이미지">${paths[p.shape]}</svg>`;
 }
 
 function priceRow(p) {
@@ -261,8 +293,8 @@ function topBar(withBack) {
 // 4. 화면: 홈 (상품 목록)
 // ===================================================
 function HomePage() {
-  const cats = ["전체", "상의", "하의", "아우터", "가방"];
-  const list = PRODUCTS.filter((p) => state.category === "전체" || p.category === state.category);
+  const cats = ["전체", ...CATEGORIES];
+  const list = PRODUCTS.map(customerProduct).filter((p) => state.category === "전체" || p.category === state.category);
   return `${topBar(false)}
     <div class="banner"><b>데일리 베이직 위크</b><span>매일 입기 좋은 기본템 최대 30% 할인</span></div>
     <div class="chips">${cats.map((c) => `<button class="chip ${c === state.category ? "on" : ""}" onclick="state.category='${c}'; render()">${c}</button>`).join("")}</div>
@@ -270,7 +302,7 @@ function HomePage() {
       <button class="card" onclick="go('detail','${p.id}')">
         <div class="thumb">${productImage(p, 100)}</div>
         <p class="brand">${p.brand}</p>
-        <p class="name">${p.name}</p>
+        <p class="name">${escapeHtml(p.name)}</p>
         ${priceRow(p)}
         <p class="rv">★ ${p.rating} · 리뷰 ${p.reviews}</p>
       </button>`).join("")}
@@ -281,39 +313,43 @@ function HomePage() {
 // ===================================================
 // 5. 화면: 상품 상세
 // ===================================================
+function ApprovedItemMeta(p) {
+  if (!p.approved) return "";
+  return `<p class="approved-item-meta">상품 번호 ${escapeHtml(p.approved.itemId ?? p.itemId)} · ${p.category}</p>`;
+}
+
 function DetailSizeTable(measure) {
   if (!measure) return "";
   return `<div class="size-table">
     <h4>실측 사이즈 (cm)</h4>
-    <table><tr><th>사이즈</th>${measure.cols.map((c) => `<th>${c}</th>`).join("")}</tr>
+    <div class="approved-size-scroll"><table${measure.cols.length > REVIEW_COLUMNS.length ? ' class="wide-size-table"' : ""}><tr><th>사이즈</th>${measure.cols.map((c) => `<th>${c}</th>`).join("")}</tr>
     ${Object.entries(measure.rows).map(([size, values]) => `<tr><td>${size}</td>${measure.cols.map((_, index) => `<td>${values[index]}</td>`).join("")}</tr>`).join("")}
-    </table>
+    </table></div>
   </div>`;
 }
 
 function DetailPage() {
   const p = findProduct(state.productId);
-  const managed = p.itemId === REVIEW_ITEM_ID;
-  const approved = managed ? approvedSizeInfo(p) : null;
   const detailImages = Array.from({ length: 12 }, (_, i) => `<div class="detail-img">상세 이미지 ${i + 1}/12</div>`).join("");
   return `${topBar(true)}
     <div class="hero">${productImage(p, 220)}<span class="counter">1/5</span></div>
     <div class="info">
       <p class="brand">${p.brand} ›</p>
-      <p class="name">${p.name}</p>
+      <p class="name" id="detail-name">${escapeHtml(p.name)}</p>
+      <div id="approved-item-meta">${ApprovedItemMeta(p)}</div>
       ${p.discount ? `<p class="origin">${won(p.price)}</p>` : ""}
       ${priceRow(p)}
       <p class="rv">★ ${p.rating} · 리뷰 ${p.reviews}</p>
     </div>
     <div class="tabs"><span class="tab on">상품정보</span><span class="tab">리뷰 ${p.reviews}</span><span class="tab">문의</span></div>
     ${detailImages}
-    ${managed ? `<div id="approved-detail-size">${DetailSizeTable(approved?.measure)}</div>` : DetailSizeTable(p.measure)}
+    <div id="approved-detail-size">${DetailSizeTable(p.approved?.measure)}</div>
     <p class="notice">배송: 결제 후 1~3일 이내 출고 · 교환/반품: 수령 후 7일 이내 신청 가능</p>
     <div class="bottom-bar">
       <button class="heart" aria-label="찜하기">♡</button>
       <button class="btn" onclick="openSheet()">구매하기</button>
     </div>
-    ${state.sheetOpen ? OptionSheet(p, approved) : ""}`;
+    ${state.sheetOpen ? OptionSheet(p) : ""}`;
 }
 
 // ===================================================
@@ -326,31 +362,30 @@ function pickSize(size) {
   document.querySelector('.sheet .radio[aria-pressed="true"]')?.focus();
 }
 
-function SheetSizeInfo(p, approved) {
+function SheetSizeInfo(approved) {
   if (!approved) return "";
   const { measure, model } = approved;
-  const rows = p.sizes.map(({ size }) => `<tr${state.selectedSize === size ? ' class="selected"' : ""}>
+  const rows = Object.keys(measure.rows).map((size) => `<tr${state.selectedSize === size ? ' class="selected"' : ""}>
     <th scope="row">${size}</th>${measure.cols.map((_, i) => `<td>${measure.rows[size][i]}</td>`).join("")}
   </tr>`).join("");
 
-  return `<table class="sheet-size-table">
+  return `<div class="approved-size-scroll"><table class="sheet-size-table${measure.cols.length > REVIEW_COLUMNS.length ? " wide-size-table" : ""}">
     <caption>실측 사이즈 (cm)</caption>
     <thead><tr><th scope="col">사이즈</th>${measure.cols.map((col) => `<th scope="col">${col}</th>`).join("")}</tr></thead>
     <tbody>${rows}</tbody>
-  </table>
-  <p class="model-info">모델 키 ${model.height}cm · 모델 착용 사이즈 ${model.size}</p>`;
+  </table></div>
+  <p class="model-info">모델 키 ${model.height}cm${Number.isFinite(model.weight) ? ` · 모델 몸무게 ${model.weight}kg` : ""} · 모델 착용 사이즈 ${model.size}</p>`;
 }
 
-function OptionSheet(p, approved) {
-  const managed = p.itemId === REVIEW_ITEM_ID;
+function OptionSheet(p) {
   return `<div class="dim" onclick="closeSheet()"></div>
     <div class="sheet" role="dialog" aria-label="옵션 선택">
       <div class="handle"></div>
       <div class="sheet-head"><b>옵션 선택</b></div>
       <p class="label">사이즈</p>
-      ${managed ? `<div id="approved-sheet-size">${SheetSizeInfo(p, approved)}</div>` : ""}
+      <div id="approved-sheet-size">${SheetSizeInfo(p.approved)}</div>
       ${p.sizes.map((s) => `
-        <button class="radio ${state.selectedSize === s.size ? "on" : ""}"${managed ? ` aria-pressed="${state.selectedSize === s.size}"` : ""} ${s.stock === "품절" ? "disabled" : ""} onclick="pickSize('${s.size}')">
+        <button class="radio ${state.selectedSize === s.size ? "on" : ""}" aria-pressed="${state.selectedSize === s.size}" ${s.stock === "품절" ? "disabled" : ""} onclick="pickSize('${s.size}')">
           <span class="dot"></span>${s.size}${s.stock !== "있음" ? `<span class="stock">${s.stock}</span>` : ""}
         </button>`).join("")}
       ${state.warn ? `<p class="warn">사이즈를 선택해주세요</p>` : ""}
@@ -361,19 +396,28 @@ function OptionSheet(p, approved) {
     </div>`;
 }
 
-function refreshApprovedSizeInfo() {
-  if (state.page !== "detail") return;
+function refreshApprovedSizeInfo(key) {
+  if (state.page !== "detail") {
+    render();
+    return;
+  }
   const p = findProduct(state.productId);
-  if (p.itemId !== REVIEW_ITEM_ID) return;
+  if (key && key !== REVIEW_STORAGE_PREFIX + p.itemId) return;
 
-  const approved = approvedSizeInfo(p);
-  document.getElementById("approved-detail-size").innerHTML = DetailSizeTable(approved?.measure);
+  document.getElementById("detail-name").textContent = p.name;
+  document.querySelector(".hero svg").setAttribute("aria-label", p.name + " 이미지");
+  document.getElementById("approved-item-meta").innerHTML = ApprovedItemMeta(p);
+  document.getElementById("approved-detail-size").innerHTML = DetailSizeTable(p.approved?.measure);
   const sheet = document.getElementById("approved-sheet-size");
-  if (sheet) sheet.innerHTML = SheetSizeInfo(p, approved);
+  if (sheet) sheet.innerHTML = SheetSizeInfo(p.approved);
 }
 
 window.addEventListener("storage", (event) => {
-  if (event.storageArea === localStorage && (event.key === REVIEW_STORAGE_KEY || event.key === null)) refreshApprovedSizeInfo();
+  if (event.storageArea !== localStorage) return;
+  if (event.key === null || (
+    event.key.startsWith(REVIEW_STORAGE_PREFIX) &&
+    JSON.stringify(approvedData(event.oldValue)) !== JSON.stringify(approvedData(event.newValue))
+  )) refreshApprovedSizeInfo(event.key);
 });
 window.addEventListener("pageshow", (event) => {
   if (event.persisted) refreshApprovedSizeInfo();
@@ -400,7 +444,7 @@ function CartPage() {
     ${state.cart.map((i, idx) => { const p = findProduct(i.id); return `
       <div class="cart-item">
         <div class="thumb">${productImage(p, 50)}</div>
-        <div class="tx"><p>${p.name}</p><p class="op">${i.size} · ${won(salePrice(p))}</p>
+        <div class="tx"><p>${escapeHtml(p.name)}</p><p class="op">${i.size} · ${won(salePrice(p))}</p>
           <div class="qty"><button onclick="changeQty(${idx},-1)">−</button><span>${i.qty}</span><button onclick="changeQty(${idx},1)">+</button></div>
         </div>
         <button class="remove" onclick="removeItem(${idx})">삭제</button>
